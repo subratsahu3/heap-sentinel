@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HeapSentinel // Differential Memory Velocity Tracker</title>
+  <meta name="description" content="Differential heap allocation velocity and memory leak sentinel by Subrat Sahu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Fira+Code:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #04070d; --card: rgba(12, 18, 30, 0.88); --border: rgba(0, 240, 255, 0.25);
+      --cyan: #00f0ff; --purple: #a855f7; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --mono: 'Fira Code', monospace; --tech: 'Chakra Petch', sans-serif; --body: 'Space Grotesk', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--body); line-height: 1.55;
+      background-image: radial-gradient(circle at 25% 20%, rgba(239,68,68,0.06), transparent 45%),
+                        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      min-height: 100vh; padding-bottom: 4rem;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(0,240,255,0.18); margin-bottom: 2rem; flex-wrap: wrap; gap: 12px; }
+    .brand { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .brand span { color: var(--cyan); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-nav { font-family: var(--tech); font-size: 0.82rem; padding: 6px 14px; border-radius: 5px; text-decoration: none; color: var(--cyan); border: 1px solid var(--border); background: rgba(0,240,255,0.06); }
+    .btn-nav:hover { background: rgba(0,240,255,0.18); }
+    .pill { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--green); border: 1px solid var(--green); background: rgba(16,185,129,0.1); padding: 3px 10px; border-radius: 20px; margin-bottom: 0.75rem; }
+    h1 { font-family: var(--tech); font-size: 2.3rem; line-height: 1.15; margin-bottom: 0.5rem; }
+    h1 span { color: var(--cyan); }
+    .sub { color: var(--muted); max-width: 820px; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 1.5rem; margin-top: 1.5rem; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+    .card-title { font-family: var(--mono); font-size: 0.85rem; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .btn { background: linear-gradient(135deg, var(--cyan), #0284c7); color: #020617; font-family: var(--tech); font-weight: 700; font-size: 0.82rem; padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; }
+    .btn-warn { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
+    .btn-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.5); }
+    .btn-sec { background: rgba(168,85,247,0.18); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.5); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1rem; }
+    .metric { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px; }
+    .metric .k { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+    .metric .v { font-family: var(--mono); font-size: 1.2rem; font-weight: 700; color: var(--cyan); }
+    canvas { width: 100%; height: 260px; background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; display: block; }
+    .class-row { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px; margin-top: 8px; font-family: var(--mono); font-size: 0.78rem; display: flex; justify-content: space-between; align-items: center; }
+    label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin: 12px 0 4px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a href="https://github.com/subratsahu3/heap-sentinel" class="brand" target="_blank"><span>//</span> HeapSentinel <span>v0.1.0</span></a>
+    <div class="nav-links">
+      <a href="https://subratsahu3.github.io/systems/" class="btn-nav">← All 10 Systems</a>
+      <a href="https://subratsahu3.github.io/" class="btn-nav">Portfolio</a>
+      <a href="https://github.com/subratsahu3/heap-sentinel" target="_blank" class="btn-nav">GitHub Repo ↗</a>
+    </div>
+  </nav>
+
+  <section>
+    <span class="pill">● RUNTIME OBSERVABILITY // ROLLING ALLOCATION VELOCITY</span>
+    <h1><span>HeapSentinel</span> — Memory Leak Velocity Tracer</h1>
+    <p class="sub">
+      Zero-overhead statistical leak detector tracking first-order retention velocity across rolling sampling windows. Distinguishes normal GC-reclaimed spikes from compounding linear memory leaks before OOM crashes.
+    </p>
+  </section>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-title"><span>Workload Profiles</span></div>
+      <div class="row" style="margin-top:0;">
+        <button class="btn btn-ok" onclick="setScenario('steady')">Healthy Steady State</button>
+        <button class="btn btn-sec" onclick="setScenario('gc_spike')">Transient GC Spike</button>
+        <button class="btn btn-warn" onclick="setScenario('leak')">Linear Leak (+18/cycle)</button>
+      </div>
+
+      <label>Leak Velocity Alert Threshold <strong id="thresh-val" style="color:var(--cyan);">10.0 / cycle</strong></label>
+      <input type="range" id="thresh-slider" min="2" max="30" step="1" value="10" style="width:100%;" oninput="document.getElementById('thresh-val').textContent = this.value + '.0 / cycle'; updateUI();" />
+
+      <div class="row" style="margin-top:14px;">
+        <button class="btn" onclick="tickSample()">Sample Next Cycle</button>
+        <button class="btn btn-sec" id="stream-btn" onclick="toggleStream()">Auto-Sample Stream</button>
+      </div>
+
+      <div id="class-list" style="margin-top:1rem;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Allocation & Velocity Telemetry</span>
+        <span id="sentinel-status" style="color:var(--green);">HEALTHY</span>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><div class="k">Live Objects</div><div class="v" id="m-count">0</div></div>
+        <div class="metric"><div class="k">Velocity (Δc/Δt)</div><div class="v" id="m-vel">0.0</div></div>
+        <div class="metric"><div class="k">Window Size</div><div class="v">10</div></div>
+      </div>
+
+      <canvas id="heap-chart" width="740" height="260"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+  class DifferentialMemoryTracker {
+    constructor(windowSize = 10) {
+      this.windowSize = windowSize;
+      this.history = [];
+    }
+
+    recordSample(counts) {
+      this.history.push({ ...counts });
+      if (this.history.length > this.windowSize) this.history.shift();
+    }
+
+    computeVelocity(key) {
+      if (this.history.length < 2) return 0.0;
+      let sum = 0;
+      for (let i = 1; i < this.history.length; i++) {
+        sum += (this.history[i][key] || 0) - (this.history[i - 1][key] || 0);
+      }
+      return sum / (this.history.length - 1);
+    }
+
+    isLeaking(key, threshold = 10.0) {
+      return this.computeVelocity(key) > threshold;
+    }
+  }
+
+  let tracker = new DifferentialMemoryTracker(10);
+  let scenario = "steady";
+  let state = { LeakySubscription: 80, RequestBuffer: 120, HealthyCache: 200 };
+  let tick = 0;
+  let timer = null;
+
+  function setScenario(s) {
+    scenario = s;
+    tick = 0;
+    if (s === "steady") {
+      state = { LeakySubscription: 80, RequestBuffer: 120, HealthyCache: 200 };
+    } else if (s === "gc_spike") {
+      state = { LeakySubscription: 90, RequestBuffer: 320, HealthyCache: 200 };
+    } else {
+      state = { LeakySubscription: 100, RequestBuffer: 120, HealthyCache: 200 };
+    }
+    tracker = new DifferentialMemoryTracker(10);
+    for (let i = 0; i < 6; i++) tickSample();
+  }
+
+  function tickSample() {
+    tick++;
+    if (scenario === "steady") {
+      state.LeakySubscription = 80 + Math.round((Math.random() - 0.5) * 6);
+      state.RequestBuffer = 120 + Math.round((Math.random() - 0.5) * 14);
+    } else if (scenario === "gc_spike") {
+      // Burst up then GC drops it back down
+      state.RequestBuffer = tick % 4 === 1 ? 360 : 125;
+      state.LeakySubscription = 85;
+    } else if (scenario === "leak") {
+      state.LeakySubscription += 18 + Math.round(Math.random() * 4);
+      state.RequestBuffer = 120 + Math.round((Math.random() - 0.5) * 10);
+    }
+    tracker.recordSample(state);
+    updateUI();
+  }
+
+  function updateUI() {
+    const threshold = parseFloat(document.getElementById("thresh-slider").value);
+    const vel = tracker.computeVelocity("LeakySubscription");
+    const leaking = tracker.isLeaking("LeakySubscription", threshold);
+
+    document.getElementById("m-count").textContent = state.LeakySubscription;
+    const velEl = document.getElementById("m-vel");
+    velEl.textContent = (vel >= 0 ? "+" : "") + vel.toFixed(1);
+    velEl.style.color = leaking ? "var(--red)" : "var(--green)";
+
+    const st = document.getElementById("sentinel-status");
+    st.textContent = leaking ? "🚨 LEAK ALERT TRIGGERED" : "● HEALTHY (NO LEAK)";
+    st.style.color = leaking ? "var(--red)" : "var(--green)";
+
+    const keys = ["LeakySubscription", "RequestBuffer", "HealthyCache"];
+    document.getElementById("class-list").innerHTML = keys.map(k => {
+      const v = tracker.computeVelocity(k);
+      const alert = v > threshold;
+      return `
+        <div class="class-row" style="border-color:${alert ? 'var(--red)' : 'rgba(255,255,255,0.08)'}">
+          <span><strong>${k}</strong> (${state[k]} objs)</span>
+          <span style="color:${alert ? 'var(--red)' : 'var(--green)'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}/cyc ${alert ? '⚠ LEAK' : 'OK'}</span>
+        </div>`;
+    }).join("");
+
+    drawChart();
+  }
+
+  function toggleStream() {
+    const btn = document.getElementById("stream-btn");
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+      btn.textContent = "Auto-Sample Stream";
+    } else {
+      timer = setInterval(tickSample, 450);
+      btn.textContent = "Pause Stream";
+    }
+  }
+
+  function drawChart() {
+    const canvas = document.getElementById("heap-chart");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    for (let y = 40; y < h; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    if (tracker.history.length < 2) return;
+    const vals = tracker.history.map(s => s.LeakySubscription);
+    const maxV = Math.max(250, ...vals, ...tracker.history.map(s => s.RequestBuffer));
+
+    const drawSeries = (key, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      tracker.history.forEach((pt, i) => {
+        const x = (i / Math.max(1, tracker.history.length - 1)) * (w - 30) + 15;
+        const y = h - (pt[key] / maxV) * (h - 30) - 15;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+
+    drawSeries("RequestBuffer", "#a855f7");
+    drawSeries("LeakySubscription", "#ef4444");
+  }
+
+  setScenario("leak");
+</script>
+</body>
+</html>

@@ -1,5 +1,8 @@
 # HeapSentinel: Differential Memory Velocity Tracer
 
+**Live Interactive Web App:** [https://subratsahu3.github.io/heap-sentinel/](https://subratsahu3.github.io/heap-sentinel/)
+
+
 A zero-overhead statistical allocation tracer that detects compounding object retention leaks in production before Out-Of-Memory (OOM) fatal kills.
 
 ## Features
