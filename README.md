@@ -1,5 +1,7 @@
 # HeapSentinel: Differential Memory Velocity Tracer
 
+[![CI](https://github.com/subratsahu3/heap-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/subratsahu3/heap-sentinel/actions/workflows/ci.yml)
+
 **Live Interactive Web App:** [https://subratsahu3.github.io/heap-sentinel/](https://subratsahu3.github.io/heap-sentinel/)
 
 
